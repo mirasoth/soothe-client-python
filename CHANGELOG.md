@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `STEP_ID_METADATA_KEY` in `soothe_client.ux.execute_namespace` (twin of the host constant): the `messages` chunk metadata key the executor stamps with the owning step's id so parallel-wave reasoning/step-text routing can attribute chunks that all share the root namespace `()`.
+
 ## [1.2.4] - 2026-11-30
 
 ### Added
