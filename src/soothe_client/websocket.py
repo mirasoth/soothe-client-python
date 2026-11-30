@@ -948,6 +948,45 @@ class WebSocketClient:
             params["autopilot_rail_id"] = autopilot_rail_id
         await self.notify("loop_input", params)
 
+    async def send_follow_on_confirm(
+        self,
+        loop_id: str,
+        follow_on_id: str,
+        *,
+        as_mode: str = "agent",
+    ) -> None:
+        """Confirm a parked goal follow-on handoff (`loop_follow_on`).
+
+        The daemon enqueues the continuation goal turn — agent mode by
+        default, or plan mode when ``as_mode="plan"`` (plan review approve
+        then walks the existing exec continuation).
+
+        Args:
+            loop_id: Loop identifier for the subscribed loop.
+            follow_on_id: Handoff id from the parked follow-on.
+            as_mode: ``agent`` (default) or ``plan``.
+        """
+        await self.notify(
+            "loop_follow_on",
+            {
+                "loop_id": loop_id,
+                "follow_on_id": follow_on_id,
+                "action": "confirm",
+                "as_mode": as_mode,
+            },
+        )
+
+    async def send_follow_on_dismiss(self, loop_id: str, follow_on_id: str) -> None:
+        """Dismiss a parked goal follow-on handoff (`loop_follow_on`)."""
+        await self.notify(
+            "loop_follow_on",
+            {
+                "loop_id": loop_id,
+                "follow_on_id": follow_on_id,
+                "action": "dismiss",
+            },
+        )
+
     async def loop_list(
         self,
         *,

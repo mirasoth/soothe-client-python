@@ -863,6 +863,22 @@ class DaemonSession:
         await self._rpc_client.wait_for_connection_ack(ack_timeout_s=_RPC_HANDSHAKE_TIMEOUT_S)
         self._rpc_connected = True
 
+    async def send_follow_on_confirm(self, follow_on_id: str, *, as_mode: str = "agent") -> None:
+        """Confirm the parked goal follow-on handoff on the active loop.
+
+        The daemon enqueues the continuation goal turn (agent mode, or plan
+        mode when ``as_mode="plan"``).
+        """
+        if not self._loop_id:
+            raise RuntimeError("No active loop session")
+        await self._client.send_follow_on_confirm(self._loop_id, follow_on_id, as_mode=as_mode)
+
+    async def send_follow_on_dismiss(self, follow_on_id: str) -> None:
+        """Dismiss the parked goal follow-on handoff on the active loop."""
+        if not self._loop_id:
+            raise RuntimeError("No active loop session")
+        await self._client.send_follow_on_dismiss(self._loop_id, follow_on_id)
+
     async def fetch_loop_history(self, loop_id: str) -> SimpleNamespace:
         """Fetch goal display snapshots plus live card tail."""
         lid = str(loop_id or "").strip()
