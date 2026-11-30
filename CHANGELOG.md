@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-11-30
+
+### Added
+
+- Goal follow-on handoff client methods (unified follow-on contract): `WebSocketClient.send_follow_on_confirm(loop_id, follow_on_id, as_mode="agent"|"plan")` / `.send_follow_on_dismiss(loop_id, follow_on_id)` — the `loop_follow_on` wire signal confirming or dismissing a parked user-confirmed handoff (the daemon enqueues the continuation goal; no turn is started by the signal itself) — plus `DaemonSession` passthroughs bound to the active loop.
+
+[Compare with previous version]: https://github.com/mirasoth/soothe-client-python/compare/v1.2.3...v1.2.4
+
 ## [1.2.2] - 2026-11-24
 
 ### Added
