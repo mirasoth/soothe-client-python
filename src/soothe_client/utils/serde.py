@@ -13,12 +13,13 @@ deprecation on import. That is unrelated to ``allowed_msgpack_modules`` on
 ``JsonPlusSerializer``; filters are installed from the SDK and host bootstrap
 (see ``soothe_client._upstream_warnings``).
 
-Usage::
+Usage (host runtime)::
 
     from soothe_client.utils.serde import create_soothe_serde
+    from soothe.sloop.checkpoints.runtime_checkpointer import RuntimeSqliteSaver
 
     serde = create_soothe_serde()
-    checkpointer = AsyncSqliteSaver(conn, serde=serde)
+    checkpointer = RuntimeSqliteSaver(runtime, db_path, serde=serde)
 """
 
 from __future__ import annotations
