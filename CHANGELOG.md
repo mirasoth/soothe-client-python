@@ -5,12 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.5] - 2026-12-02
 
 ### Added
 
 - `step_context_pct` on `display.transcript_types.MessageData` (STEP_PROGRESS): thread context-window usage fraction (0..1) relayed from CoreAgent step lifecycle events, wired into the updatable-field set. Wire-golden fixture refreshed (pin updated).
 - `STEP_ID_METADATA_KEY` in `soothe_client.ux.execute_namespace` (twin of the host constant): the `messages` chunk metadata key the executor stamps with the owning step's id so parallel-wave reasoning/step-text routing can attribute chunks that all share the root namespace `()`.
+- `request_plan_mode` twin metadata on the plan-mode tools registry entry (plan-mode HITL affordance, twin-drift test updated).
+
+[Compare with previous version]: https://github.com/mirasoth/soothe-client-python/compare/v1.2.4...v1.2.5
 
 ## [1.2.4] - 2026-11-30
 
