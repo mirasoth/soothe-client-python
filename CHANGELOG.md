@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `cognition_plan_last_message` on `display.transcript_types.MessageData` (COGNITION_REASON): the completed step's last agent message, relayed so step-completion cards can render it as a collapsible branch under the summary line. Wire-golden fixture refreshed (pin updated).
+
 ## [1.2.5] - 2026-12-02
 
 ### Added
