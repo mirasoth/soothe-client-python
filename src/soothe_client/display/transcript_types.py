@@ -43,6 +43,7 @@ UPDATABLE_FIELDS: frozenset[str] = frozenset(
         "step_prior_tool_calls",
         "step_prior_duration_ms",
         "step_context_pct",
+        "step_reason",
         "cognition_plan_status",
         "cognition_plan_iteration",
         "cognition_plan_action",
@@ -207,6 +208,14 @@ class MessageData:
 
     Relay of `LoopState.context_percentage_consumed` on step lifecycle events;
     None when unknown (older events / not yet accounted).
+    """
+
+    step_reason: str | None = None
+    """Diagnostic reason code for the completion (STEP_PROGRESS only).
+
+    `tool_budget_exhausted` when the per-step tool call budget cut the stream
+    short; None otherwise. The TUI renders a dedicated budget-exhausted badge
+    from it and suppresses the truncated artifact.
     """
 
     cognition_plan_status: str | None = None

@@ -85,6 +85,11 @@ WIRED_SUBAGENT_FAILED = "soothe.cognition.wired_subagent.failed"
 WIRED_SUBAGENT_CANCELLED = "soothe.cognition.wired_subagent.cancelled"
 INTENT_CLASSIFIED = "soothe.cognition.intent.classified"
 
+# Step completion reason codes (wire contract, mirrors the host's
+# `StepCompletionReport` reason vocabulary): `tool_budget_exhausted` when the
+# per-step tool call budget cut the stream short.
+TOOL_BUDGET_EXHAUSTED = "tool_budget_exhausted"
+
 # Clarification relay events
 LOOP_CLARIFICATION_REQUESTED = "soothe.loop.clarification.requested"
 LOOP_CLARIFICATION_ANSWERED = "soothe.loop.clarification.answered"
