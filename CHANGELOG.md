@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-06
+
 ### Added
 
 - `step_reason` on `display.transcript_types.MessageData` (STEP_PROGRESS): diagnostic reason code for step completion (`tool_budget_exhausted` when the per-step tool call budget cut the stream short), wired into the updatable-field set. Wire-golden fixture refreshed (pin updated).
 - `cognition_plan_last_message` on `display.transcript_types.MessageData` (COGNITION_REASON): the completed step's last agent message, relayed so step-completion cards can render it as a collapsible branch under the summary line. Wire-golden fixture refreshed (pin updated).
+
+[Compare with previous version]: https://github.com/mirasoth/soothe-client-python/compare/v1.2.5...v1.2.6
 
 ## [1.2.5] - 2026-12-02
 
