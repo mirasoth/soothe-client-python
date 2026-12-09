@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Typing `go on` after answering a follow-on handoff no longer fails with "Agent error. Invalid params" — stray protocol error replies are discarded at turn start instead of killing the next turn.
+
 ## [1.2.6] - 2026-12-06
 
 ### Added

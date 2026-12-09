@@ -105,6 +105,13 @@ def stale_pending_frame_label(event: dict[str, Any]) -> str | None:
     if event_type in STALE_TURN_PENDING_TYPES:
         return event_type
 
+    # Stray protocol error replies (e.g. a rejected fire-and-forget
+    # notification) carry no turn correlation; a stale one must not kill
+    # the next turn. Live per-turn errors arrive after `status=running`
+    # binds the reader, so peeling at turn start is safe.
+    if event_type == "error":
+        return "error"
+
     # Leftover terminal status from the prior turn must not bind/kill the next
     # reader. Keep `status=running` — attach / live-query paths need it.
     if event_type == "status":

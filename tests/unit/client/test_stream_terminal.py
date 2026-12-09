@@ -95,3 +95,14 @@ def test_stale_pending_frame_label_matches_peel_vocabulary() -> None:
         )
         == "status.stopped"
     )
+
+
+def test_stale_pending_frame_label_peels_stray_error_frames() -> None:
+    """A stale protocol error reply must peel so it cannot kill the next turn.
+
+    Regression guard: a rejected fire-and-forget notification (no id) gets an
+    uncorrelated error envelope queued in `_pending_events`; without peeling,
+    the next turn read it and raised before the daemon dispatched the query.
+    """
+    assert stale_pending_frame_label({"type": "error", "error": {"code": -32602}}) == "error"
+    assert stale_pending_frame_label({"type": "error", "message": "Invalid params"}) == "error"

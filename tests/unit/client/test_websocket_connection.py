@@ -355,6 +355,31 @@ def test_peel_stale_pending_status_idle_and_stopped() -> None:
     assert client._pending_events[0]["state"] == "running"
 
 
+def test_peel_stale_pending_stray_error_frame() -> None:
+    """A stray protocol error reply must peel before the next turn starts.
+
+    Regression guard: a rejected fire-and-forget notification (no id) gets an
+    uncorrelated error envelope queued in `_pending_events`; without peeling,
+    the next turn read it and raised "Invalid params" before the daemon even
+    dispatched the query.
+    """
+    client = WebSocketClient()
+    client._pending_events.append(
+        {
+            "proto": "1",
+            "type": "error",
+            "error": {"code": -32602, "message": "Invalid params"},
+        }
+    )
+    client._pending_events.append({"type": "status", "state": "running", "loop_id": "L1"})
+
+    removed = client.peel_stale_pending_control_events()
+
+    assert "error" in removed
+    assert len(client._pending_events) == 1
+    assert client._pending_events[0]["type"] == "status"
+
+
 # ---------------------------------------------------------------------------
 # Background reader delivery
 # ---------------------------------------------------------------------------
