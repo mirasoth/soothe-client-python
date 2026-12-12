@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -1014,3 +1016,222 @@ async def test_iter_turn_chunks_continues_on_successor_running_during_drain() ->
     ]
     assert session.last_turn_end_state == "idle"
     assert session._last_completed_turn_gen == 2
+
+
+# ---------------------------------------------------------------------------
+# Attach-only stale frame pruning
+# ---------------------------------------------------------------------------
+
+
+class _QueueClient:
+    """`WebSocketClient` stand-in with a drainable inbound queue."""
+
+    def __init__(self, queued: list[dict[str, Any] | None]) -> None:
+        self._queued = list(queued)
+        self._pending: deque[dict[str, Any] | None] = deque()
+        self.inbound_dropped = 0
+
+    def peel_stale_pending_control_events(self) -> list[str]:
+        return []
+
+    def drain_inbound_nowait(self) -> list[dict[str, Any] | None]:
+        drained, self._queued = self._queued, []
+        return drained
+
+    def extend_pending_events(self, events: Any) -> None:  # noqa: ANN401
+        self._pending.extend(events)
+
+    def push_pending_event_front(self, event: dict[str, Any]) -> None:
+        self._pending.appendleft(event)
+
+    async def read_event(self) -> dict[str, Any] | None:
+        if self._pending:
+            return self._pending.popleft()
+        if self._queued:
+            return self._queued.pop(0)
+        return None
+
+    def is_connection_alive(self) -> bool:
+        return True
+
+
+@pytest.mark.asyncio
+async def test_attach_prunes_finished_turn_frames_before_successor() -> None:
+    """An unread finished turn must not bind or end the successor attach."""
+    session = DaemonSession("ws://127.0.0.1:9", post_idle_drain_deadline=0.0)
+    session._loop_id = "L1"
+
+    client = _QueueClient(
+        [
+            {"type": "status", "state": "running", "loop_id": "L1", "turn_id": "L1:1", "seq": 1},
+            {
+                "type": "event",
+                "loop_id": "L1",
+                "turn_id": "L1:1",
+                "seq": 2,
+                "namespace": [],
+                "mode": "messages",
+                "data": {"type": "ai", "content": "old"},
+            },
+            {"type": "status", "state": "idle", "loop_id": "L1", "turn_id": "L1:1", "seq": 3},
+            # Stray protocol error queued behind the terminal — must be peeled
+            # (an unpeeled `error` frame raises inside the reader).
+            {"type": "error", "loop_id": "L1", "seq": 4, "message": "stray"},
+            {"type": "status", "state": "running", "loop_id": "L1", "turn_id": "L1:2", "seq": 5},
+            {
+                "type": "event",
+                "loop_id": "L1",
+                "turn_id": "L1:2",
+                "seq": 6,
+                "namespace": [],
+                "mode": "messages",
+                "data": {"type": "ai", "content": "new"},
+            },
+            None,
+        ]
+    )
+    session._client = client  # type: ignore[assignment]
+
+    chunks = [c async for c in session.iter_turn_chunks(idle_timeout_s=5.0)]
+
+    assert chunks == [((), "messages", {"type": "ai", "content": "new"})]
+    # Both floors follow the dropped terminal so a late frame of the finished
+    # turn cannot resurrect it.
+    assert session._last_turn_end_seq == 3
+    assert session._last_completed_turn_gen == 1
+
+
+@pytest.mark.asyncio
+async def test_attach_keeps_prefix_that_ends_on_a_terminal() -> None:
+    """No successor follows the terminal — replay behavior is unchanged."""
+    session = DaemonSession("ws://127.0.0.1:9", post_idle_drain_deadline=0.0)
+    session._loop_id = "L1"
+
+    client = _QueueClient(
+        [
+            {"type": "status", "state": "running", "loop_id": "L1", "turn_id": "L1:1", "seq": 1},
+            {
+                "type": "event",
+                "loop_id": "L1",
+                "turn_id": "L1:1",
+                "seq": 2,
+                "namespace": [],
+                "mode": "messages",
+                "data": {"type": "ai", "content": "only"},
+            },
+            {"type": "status", "state": "idle", "loop_id": "L1", "turn_id": "L1:1", "seq": 3},
+            None,
+        ]
+    )
+    session._client = client  # type: ignore[assignment]
+
+    chunks = [c async for c in session.iter_turn_chunks(idle_timeout_s=5.0)]
+
+    assert chunks == [((), "messages", {"type": "ai", "content": "only"})]
+    assert session.last_turn_end_state == "idle"
+
+
+@pytest.mark.asyncio
+async def test_attach_keeps_prefix_when_every_queued_turn_finished() -> None:
+    """No live successor is queued — the finished turns still replay."""
+    session = DaemonSession("ws://127.0.0.1:9", post_idle_drain_deadline=0.0)
+    session._loop_id = "L1"
+
+    client = _QueueClient(
+        [
+            {"type": "status", "state": "running", "loop_id": "L1", "turn_id": "L1:1", "seq": 1},
+            {
+                "type": "event",
+                "loop_id": "L1",
+                "turn_id": "L1:1",
+                "seq": 2,
+                "namespace": [],
+                "mode": "messages",
+                "data": {"type": "ai", "content": "old"},
+            },
+            {"type": "status", "state": "idle", "loop_id": "L1", "turn_id": "L1:1", "seq": 3},
+            {"type": "status", "state": "running", "loop_id": "L1", "turn_id": "L1:2", "seq": 4},
+            {
+                "type": "event",
+                "loop_id": "L1",
+                "turn_id": "L1:2",
+                "seq": 5,
+                "namespace": [],
+                "mode": "messages",
+                "data": {"type": "ai", "content": "new"},
+            },
+            {"type": "status", "state": "idle", "loop_id": "L1", "turn_id": "L1:2", "seq": 6},
+            None,
+        ]
+    )
+    session._client = client  # type: ignore[assignment]
+
+    chunks = [c async for c in session.iter_turn_chunks(idle_timeout_s=5.0)]
+
+    assert chunks == [
+        ((), "messages", {"type": "ai", "content": "old"}),
+        ((), "messages", {"type": "ai", "content": "new"}),
+    ]
+    assert session.last_turn_end_state == "idle"
+
+
+@pytest.mark.asyncio
+async def test_attach_keeps_prefix_without_terminal() -> None:
+    """A live prefix has nothing to prune."""
+    session = DaemonSession("ws://127.0.0.1:9", post_idle_drain_deadline=0.0)
+    session._loop_id = "L1"
+
+    client = _QueueClient(
+        [
+            {"type": "status", "state": "running", "loop_id": "L1", "turn_id": "L1:1", "seq": 1},
+            {
+                "type": "event",
+                "loop_id": "L1",
+                "turn_id": "L1:1",
+                "seq": 2,
+                "namespace": [],
+                "mode": "messages",
+                "data": {"type": "ai", "content": "live"},
+            },
+            None,
+        ]
+    )
+    session._client = client  # type: ignore[assignment]
+
+    chunks = [c async for c in session.iter_turn_chunks(idle_timeout_s=5.0)]
+
+    assert chunks == [((), "messages", {"type": "ai", "content": "live"})]
+
+
+@pytest.mark.asyncio
+async def test_non_attach_read_never_drains_the_inbound_queue() -> None:
+    """Pruning is attach-only; a normal turn read must not touch the queue."""
+    session = DaemonSession("ws://127.0.0.1:9", post_idle_drain_deadline=0.0)
+    session._loop_id = "L1"
+
+    client = _QueueClient(
+        [
+            {"type": "status", "state": "running", "loop_id": "L1", "turn_id": "L1:1", "seq": 1},
+            {
+                "type": "event",
+                "loop_id": "L1",
+                "turn_id": "L1:1",
+                "seq": 2,
+                "namespace": [],
+                "mode": "messages",
+                "data": {"type": "ai", "content": "sent"},
+            },
+            {"type": "status", "state": "idle", "loop_id": "L1", "turn_id": "L1:1", "seq": 3},
+            None,
+        ]
+    )
+
+    def _fail_drain() -> list[dict[str, Any] | None]:
+        raise AssertionError("non-attach read must not drain the inbound queue")
+
+    client.drain_inbound_nowait = _fail_drain  # type: ignore[method-assign]
+    session._client = client  # type: ignore[assignment]
+
+    chunks = [c async for c in session.iter_turn_chunks()]
+
+    assert chunks == [((), "messages", {"type": "ai", "content": "sent"})]

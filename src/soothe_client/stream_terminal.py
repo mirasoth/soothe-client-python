@@ -99,6 +99,29 @@ def is_turn_progress_chunk(mode: str, data: Any) -> bool:
     return False
 
 
+def is_turn_terminal_frame(event: Any) -> bool:
+    """True when a wire frame terminates a turn.
+
+    Covers `status=idle|stopped` and turn-scoped terminal customs
+    (`soothe.stream.end` / `soothe.cognition.strange_loop.completed`),
+    including frames wrapped in a `next` envelope. Used by attach-only
+    readers to recognise a finished turn before binding to its successor.
+    """
+    if not isinstance(event, dict):
+        return False
+    event_type = str(event.get("type") or "")
+    if event_type == "status":
+        return str(event.get("state") or "").strip().lower() in {"idle", "stopped"}
+    if event_type == "event":
+        return str(event.get("mode") or "") == "custom" and is_turn_end_custom_data(
+            event.get("data")
+        )
+    if event_type == "next":
+        payload = event.get("payload")
+        return isinstance(payload, dict) and is_turn_terminal_frame(payload)
+    return False
+
+
 def stale_pending_frame_label(event: dict[str, Any]) -> str | None:
     """Return a peel label when `event` is safe to drop at turn start."""
     event_type = str(event.get("type") or "")
@@ -153,5 +176,6 @@ __all__ = [
     "is_stream_end_cancel_reason",
     "is_turn_end_custom_data",
     "is_turn_progress_chunk",
+    "is_turn_terminal_frame",
     "stale_pending_frame_label",
 ]

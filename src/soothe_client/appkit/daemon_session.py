@@ -23,6 +23,8 @@ from soothe_client.stream_terminal import (
     is_stream_end_cancel_reason,
     is_turn_end_custom_data,
     is_turn_progress_chunk,
+    is_turn_terminal_frame,
+    stale_pending_frame_label,
 )
 from soothe_client.turn_boundary import (
     frame_seq,
@@ -463,6 +465,105 @@ class DaemonSession:
                 logger.debug("stream_resume RPC failed", exc_info=True)
                 return None
 
+    def _prune_stale_attach_frames(self, loop_id: str) -> int:
+        """Drop queued frames of already-finished turns before an attach-only read.
+
+        An attach-only reader exists to observe a daemon-owned successor turn
+        (follow-on confirm, plan-approve handoff). When nobody was reading, the
+        frames of an already-terminated turn are still queued: replaying them
+        would bind the reader to the finished generation and let that turn's
+        terminal end the attach before the successor streams.
+
+        Frames are dropped through the last terminal only when something
+        follows it — a prefix that ends on a terminal has no successor to
+        protect and keeps today's replay behavior.
+
+        Returns:
+            Number of dropped frames.
+        """
+        drain = getattr(self._client, "drain_inbound_nowait", None)
+        requeue = getattr(self._client, "extend_pending_events", None)
+        if not callable(drain) or not callable(requeue):
+            return 0
+        frames = drain()
+        if not frames:
+            return 0
+
+        last_terminal = -1
+        for index, frame in enumerate(frames):
+            if is_turn_terminal_frame(frame):
+                last_terminal = index
+        # A trailing EOF sentinel (`None`) is not a successor frame: a prefix
+        # that ends on a terminal has nothing newer to protect.
+        has_successor = last_terminal >= 0 and any(
+            isinstance(frame, dict) for frame in frames[last_terminal + 1 :]
+        )
+        if not has_successor:
+            requeue(frames)
+            return 0
+
+        dropped = frames[: last_terminal + 1]
+        kept: list[dict[str, Any] | None] = frames[last_terminal + 1 :]
+        # Peel stale control leftovers queued behind the terminal (stray error
+        # replies, handshake / card-replay frames) so they cannot poison the
+        # successor read.
+        kept = [
+            frame
+            for frame in kept
+            if not isinstance(frame, dict) or stale_pending_frame_label(frame) is None
+        ]
+        # Defensive generation floor: a late frame of the finished turn must not
+        # bind the reader now that its terminal is gone.
+        newest_gen = max(
+            (
+                parse_turn_generation(frame_turn_id(frame)) or 0
+                for frame in kept
+                if isinstance(frame, dict)
+            ),
+            default=0,
+        )
+        if newest_gen > 0:
+            kept = [
+                frame
+                for frame in kept
+                if not isinstance(frame, dict)
+                or (parse_turn_generation(frame_turn_id(frame)) or newest_gen) >= newest_gen
+            ]
+        requeue(kept)
+
+        # Keep the resume cursor and both turn floors aligned with what the
+        # daemon already sent, so a late frame of the finished turn (or a
+        # stream_resume replay) cannot resurrect it.
+        for frame in dropped:
+            if not isinstance(frame, dict):
+                continue
+            seq = frame_seq(frame)
+            if seq is not None:
+                self._note_stream_seq(loop_id, seq)
+        terminal = frames[last_terminal]
+        if isinstance(terminal, dict):
+            terminal_seq = frame_seq(terminal)
+            if terminal_seq is not None:
+                self._last_turn_end_seq = max(
+                    int(getattr(self, "_last_turn_end_seq", 0) or 0), terminal_seq
+                )
+            terminal_gen = parse_turn_generation(frame_turn_id(terminal))
+            if terminal_gen is not None:
+                self._last_completed_turn_gen = max(
+                    int(getattr(self, "_last_completed_turn_gen", 0) or 0), terminal_gen
+                )
+
+        dropped_count = len(frames) - len(kept)
+        logger.debug(
+            "Attach prune: dropped %d finished-turn frame(s) through terminal at %d "
+            "(loop=%s, kept=%d)",
+            dropped_count,
+            last_terminal,
+            (loop_id or "?")[:16],
+            len(kept),
+        )
+        return dropped_count
+
     async def iter_turn_chunks(
         self,
         *,
@@ -517,6 +618,12 @@ class DaemonSession:
                 ", ".join(stale_pending[:8]),
             )
         async with self._read_lock:
+            if idle_timeout_s is not None:
+                # Attach-only: skip the queued frames of turns that already
+                # terminated so an old terminal cannot end (or bind) the
+                # successor turn this reader exists to observe.
+                self._prune_stale_attach_frames(expected_loop_id or "")
+                last_end_seq = int(getattr(self, "_last_turn_end_seq", 0) or 0)
             try:
                 while True:
                     if absolute_deadline is not None and time.monotonic() >= absolute_deadline:

@@ -8,7 +8,7 @@ import logging
 import time
 import uuid
 from collections import deque
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from typing import Any, cast
 
 import websockets.asyncio.client
@@ -1558,6 +1558,33 @@ class WebSocketClient:
     def push_pending_event_front(self, event: dict[str, Any]) -> None:
         """Re-queue `event` at the front of `_pending_events` (successor bind)."""
         self._pending_events.appendleft(event)
+
+    def extend_pending_events(self, events: Iterable[dict[str, Any] | None]) -> None:
+        """Append frames to the tail of `_pending_events`, preserving order.
+
+        Frames already sitting in `_pending_events` were dequeued from the
+        transport earlier than anything still queued, so appending keeps the
+        daemon's frame order intact (`read_event` serves `_pending_events`
+        first). A `None` EOF sentinel is preserved as-is.
+        """
+        # The deque is annotated as dict-only; `None` is the transport EOF
+        # sentinel and must survive a drain/re-queue round trip.
+        self._pending_events.extend(cast("dict[str, Any]", event) for event in events)
+
+    def drain_inbound_nowait(self) -> list[dict[str, Any] | None]:
+        """Drain the currently queued inbound frames without blocking.
+
+        Returns:
+            Frames in arrival order, including a `None` EOF sentinel when the
+            reader already queued one. Callers that keep a subset must re-queue
+            it through `extend_pending_events` so order and EOF survive.
+        """
+        drained: list[dict[str, Any] | None] = []
+        while True:
+            try:
+                drained.append(self._inbound_queue.get_nowait())
+            except asyncio.QueueEmpty:
+                return drained
 
     def peel_stale_pending_control_events(self) -> list[str]:
         """Remove stale handshake/terminal frames left in `_pending_events` before a turn.
