@@ -7,10 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-12
+
+### Changed
+
+- Raise the `pillow` upper bound to `<14.0.0` so the client resolves alongside `soothe-nano` 2.1.15 (which requires `pillow==13.0.0`).
+
 ### Fixed
 
-- Typing `go on` after answering a follow-on handoff no longer fails with "Agent error. Invalid params" — stray protocol error replies are discarded at turn start instead of killing the next turn.
-- Attach-only reads (`iter_turn_chunks(idle_timeout_s=...)`) now prune the queued frames of turns that already terminated when a successor turn follows them, so an unread finished turn can no longer bind the reader to its generation or end the attach on its stale terminal frame. The dropped terminal raises the turn-end seq and completed-generation floors; a prefix that ends on a terminal (no live successor) replays unchanged.
+- Typing `go on` after answering a follow-on handoff no longer fails with "Agent error. Invalid params": stray protocol error replies are discarded at turn start.
+- Attach-only reads (`iter_turn_chunks(idle_timeout_s=...)`) no longer bind to a finished turn's generation or end on its stale terminal frame when a successor turn follows.
+
+[Compare with previous version]: https://github.com/mirasoth/soothe-client-python/compare/v1.2.6...v1.2.7
 
 ## [1.2.6] - 2026-12-06
 
