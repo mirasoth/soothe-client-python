@@ -26,6 +26,21 @@ def _wire_body(msg: dict[str, Any]) -> dict[str, Any]:
     return msg
 
 
+def _dict_block_is_tool_invocation(block: dict[str, Any]) -> bool:
+    """True if a content / content_blocks item describes a tool call.
+
+    Mirrors the runner-side classifier: a ``non_standard`` block wrapping a
+    tool_use/tool_call value is a tool invocation too (previously dropped as
+    non-actionable here while the runner forwarded it).
+    """
+    t = block.get("type")
+    if t in ("tool_call", "tool_call_chunk", "tool_use"):
+        return True
+    if t == "non_standard" and isinstance(block.get("value"), dict):
+        return block["value"].get("type") in ("tool_use", "tool_call", "tool_call_chunk")
+    return False
+
+
 def _dict_has_tool_invocation(msg: dict[str, Any]) -> bool:
     body = _wire_body(msg)
     if body.get("tool_calls") or body.get("tool_call_chunks"):
@@ -34,11 +49,7 @@ def _dict_has_tool_invocation(msg: dict[str, Any]) -> bool:
         raw = body.get(key)
         if isinstance(raw, list):
             for item in raw:
-                if isinstance(item, dict) and item.get("type") in {
-                    "tool_call",
-                    "tool_call_chunk",
-                    "tool_use",
-                }:
+                if isinstance(item, dict) and _dict_block_is_tool_invocation(item):
                     return True
     return False
 
