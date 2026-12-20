@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-20
+
+### Fixed
+
+- Keep tool calls wrapped in `non_standard` blocks from being dropped by the stream filter, so those tool results reach the TUI.
+
+[Compare with previous version]: https://github.com/mirasoth/soothe-client-python/compare/v1.2.7...v1.2.8
+
 ## [1.2.7] - 2026-12-12
 
 ### Changed
