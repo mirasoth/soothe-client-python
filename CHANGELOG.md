@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Turn outbound-queue drop logs state the actual chunk priority instead of claiming "low-priority" — the drop path also fires for NORMAL chunks under heavy streams.
+
 ## [1.2.8] - 2026-12-20
 
 ### Fixed

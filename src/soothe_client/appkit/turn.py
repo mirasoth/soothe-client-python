@@ -187,7 +187,9 @@ class TurnEventPipeline(Generic[T]):
                     self._outbound_dropped += 1
                     return
             logger.warning(
-                "Turn outbound queue full; dropping low-priority prepared chunk (priority=%d)",
+                # Fires for NORMAL and LOW priority chunks — the priority value
+                # in the message is the authoritative signal.
+                "Turn outbound queue full; dropping prepared chunk (priority=%d)",
                 priority,
             )
             self._outbound_dropped += 1
